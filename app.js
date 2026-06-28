@@ -5,7 +5,12 @@ const logoSVG = (cls) => `<svg class="${cls}" viewBox="0 0 97 101.732" fill="cur
 
 const BRAND = "STUDIO FIG.";
 const STORE_KEY = "xhs_studiofig_v2";
-const TITLE_MAX = 10, BODY_MAX = 1000;
+const TITLE_MAX = 20, BODY_MAX = 1000;
+
+/* ── Supabase ── */
+const SUPA_URL = 'https://pfegjomofhqnyrnkdssc.supabase.co';
+const SUPA_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBmZWdqb21vZmhxbnlybmtkc3NjIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODI2MTI5MjMsImV4cCI6MjA5ODE4ODkyM30.Hs7vOd33O3GeBRwtPLtHKgWAq58XoV4PwhKavI_Dzos';
+const supa = supabase.createClient(SUPA_URL, SUPA_KEY);
 
 function uid(){ return "p"+Math.random().toString(36).slice(2,9); }
 
@@ -15,6 +20,7 @@ function samplePost(){
     id: uid(),
     name: "AI 设计手册",
     status: "draft",
+    createdAt: Date.now(),
     capTitle: "AI设计手册",
     capBody: "UX 设计师必看 📒 这是一份关于 AI 产品设计的完整手册，从首次引导到对话式交互，帮你建立正确的设计心智模型。\n\n#UX设计 #AI产品 #设计干货 #交互设计",
     pages: [
@@ -33,10 +39,10 @@ function samplePost(){
 }
 function blankPost(){
   return {
-    id: uid(), name:"未命名帖子", status:"draft", capTitle:"", capBody:"",
+    id: uid(), name:"未命名帖子", status:"draft", createdAt: Date.now(), capTitle:"", capBody:"",
     pages:[
       { id: uid(), type:"cover", title:"输入封面标题", img:"" },
-      { id: uid(), type:"inner", title:"小标题", body:"在这里输入正文…", img:"" }
+      { id: uid(), type:"inner", title:"", body:"", img:"" }
     ]
   };
 }
@@ -57,7 +63,30 @@ function load(){
   }catch(e){}
   return { posts:[ samplePost() ], currentId:null };
 }
-function save(){ try{ localStorage.setItem(STORE_KEY, JSON.stringify(state)); }catch(e){} }
+let _cloudT;
+function save(){
+  try{ localStorage.setItem(STORE_KEY, JSON.stringify(state)); }catch(e){}
+  clearTimeout(_cloudT);
+  _cloudT = setTimeout(cloudSave, 1500);
+}
+async function cloudSave(){
+  try{
+    const rows = state.posts.map(p=>({ id:p.id, data:p, updated_at:Date.now() }));
+    if(rows.length) await supa.from('posts').upsert(rows, { onConflict:'id' });
+  }catch(e){ console.warn('cloud save error', e); }
+}
+async function cloudLoad(){
+  try{
+    const { data, error } = await supa.from('posts').select('id, data, updated_at');
+    if(error || !data || !data.length) return false;
+    const posts = data.map(r=>r.data).filter(Boolean);
+    if(!posts.length) return false;
+    state.posts = posts;
+    state.currentId = null;
+    try{ localStorage.setItem(STORE_KEY, JSON.stringify(state)); }catch(e){}
+    return true;
+  }catch(e){ console.warn('cloud load error', e); return false; }
+}
 
 function curPost(){ return state.posts.find(p=>p.id===state.currentId); }
 
@@ -68,7 +97,18 @@ document.getElementById("brandLogo").innerHTML = logoSVG("");
 
 /* ───────────────────────── view routing ───────────────────────── */
 function goGallery(){
-  syncCaption(); syncFromDom();
+  syncCaption();
+  // Directly read inner page titles from DOM before leaving editor
+  const p = curPost();
+  if(p){
+    document.querySelectorAll(".pageblock").forEach(el=>{
+      const pg = p.pages.find(x=>x.id===el.dataset.id); if(!pg) return;
+      const t = el.querySelector(".i-title");
+      if(t) pg.title = (t.textContent||"").replace(/\n/g," ").trim();
+    });
+    save();
+  }
+  syncFromDom();
   state.currentId = null; save();
   document.body.dataset.view = "gallery";
   renderGallery();
@@ -86,8 +126,12 @@ function renderGallery(){
   grid.innerHTML = "";
   document.getElementById("galCount").textContent = `全部帖子 · ${state.posts.length}`;
 
-  state.posts.forEach(p=>{
+  const sortedPosts = [...state.posts].sort((a,b)=>(b.createdAt||0)-(a.createdAt||0));
+  sortedPosts.forEach(p=>{
     const cover = p.pages.find(x=>x.type==="cover") || p.pages[0];
+    const displayName = (p.capTitle && p.capTitle.trim())
+      ? p.capTitle.trim()
+      : (p.name || "未命名帖子");
     const cardEl = document.createElement("div");
     cardEl.className = "post-card";
     cardEl.innerHTML = `
@@ -97,7 +141,7 @@ function renderGallery(){
         <span class="count">${p.pages.length} 页</span>
       </div>
       <div class="post-meta">
-        <span class="nm">${esc(p.name||"未命名帖子")}</span>
+        <span class="nm">${esc(displayName)}</span>
         <div class="card-actions">
           ${miniBtn("dup","复制","M9 9h10a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2zM5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1")}
           ${miniBtn("del","删除","M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2m3 0v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6","danger")}
@@ -128,12 +172,12 @@ function renderGallery(){
     const tct = cardEl.querySelector(".c-title"); if(tct) requestAnimationFrame(()=>fitCoverTitle(tct));
   });
 
-  // new-card tile
+  // new-card tile — always first
   const add = document.createElement("div");
   add.className = "new-card";
   add.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg><span>新建帖子</span>`;
   add.addEventListener("click", createPost);
-  grid.appendChild(add);
+  grid.prepend(add);
 }
 function miniBtn(act,title,path,extra=""){
   return `<button class="iconbtn ${extra}" data-act="${act}" title="${title}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${path}"/></svg></button>`;
@@ -156,7 +200,9 @@ function galleryAction(act, id){
   } else if(act==="del"){
     if(state.posts.length<=1){ toast("至少保留一个帖子"); return; }
     if(confirm(`删除帖子「${state.posts[i].name}」？`)){
+      const deletedId = state.posts[i].id;
       state.posts.splice(i,1); save(); renderGallery(); toast("已删除帖子");
+      supa.from('posts').delete().eq('id', deletedId).catch(e=>console.warn('cloud delete error',e));
     }
   }
 }
@@ -170,13 +216,11 @@ document.getElementById("newPost").addEventListener("click", createPost);
 /* ───────────────────────── caption panel ───────────────────────── */
 const capTitle = document.getElementById("capTitle");
 const capBody  = document.getElementById("capBody");
-const postName = document.getElementById("postName");
 const titleCnt = document.getElementById("titleCnt");
 const bodyCnt  = document.getElementById("bodyCnt");
 
 function loadCaption(){
   const p = curPost(); if(!p) return;
-  postName.value = p.name || "";
   capTitle.value = p.capTitle || "";
   capBody.value  = p.capBody || "";
   updateCounters();
@@ -190,7 +234,6 @@ function updateCounters(){
 }
 function syncCaption(){
   const p = curPost(); if(!p) return;
-  p.name = postName.value.trim() || "未命名帖子";
   p.capTitle = capTitle.value.slice(0,TITLE_MAX);
   p.capBody  = capBody.value.slice(0,BODY_MAX);
   save();
@@ -198,7 +241,6 @@ function syncCaption(){
 [capTitle, capBody].forEach(el=>{
   el.addEventListener("input", ()=>{ updateCounters(); debouncedCapSave(); });
 });
-postName.addEventListener("input", debounce(()=>{ syncCaption(); }, 300));
 const debouncedCapSave = debounce(syncCaption, 300);
 
 document.getElementById("copyCaption").addEventListener("click", async ()=>{
@@ -215,6 +257,8 @@ document.getElementById("copyCaption").addEventListener("click", async ()=>{
 document.getElementById("backBtn").addEventListener("click", goGallery);
 
 /* ───────────────────────── EDITOR (pages) ───────────────────────── */
+function stripHTML(html){ return String(html||"").replace(/<[^>]+>/g,"").replace(/&amp;/g,"&").replace(/&lt;/g,"<").replace(/&gt;/g,">").replace(/\n/g," ").trim(); }
+
 function syncFromDom(){
   const p = curPost(); if(!p) return;
   document.querySelectorAll(".pageblock").forEach(block=>{
@@ -226,6 +270,11 @@ function syncFromDom(){
     if(t) pg.title = serializeEditable(t);
     if(b) pg.body = serializeEditable(b);
   });
+  const firstInner = p.pages.find(x=>x.type!=="cover");
+  if(firstInner){
+    const plain = stripHTML(firstInner.title);
+    if(plain) p.name = plain;
+  }
   save();
 }
 
@@ -341,6 +390,13 @@ function fitCoverTitle(el){
     if(size <= min){ size = min; el.style.fontSize = size+"px"; break; }
     el.style.fontSize = size+"px";
   }
+  // if 3 lines, apply extra -4px reduction
+  {
+    const cs2 = getComputedStyle(el);
+    const lh2 = parseFloat(cs2.lineHeight) || size*1.4;
+    const lines2 = Math.max(1, Math.round(el.scrollHeight / lh2));
+    if(lines2 >= 3){ size = Math.max(min, size - 4); el.style.fontSize = size+"px"; }
+  }
   el.style.maxHeight = "";   // restore CSS hard cap (530px / line-clamp)
 }
 window.refitTitles = function(){ document.querySelectorAll(".c-title").forEach(fitCoverTitle); };
@@ -397,6 +453,24 @@ function wireBlock(block, pg){
   block.querySelectorAll(".iconbtn").forEach(b=>{
     b.addEventListener("click", ()=> handleTool(b.dataset.act, pg.id));
   });
+
+  // Direct name sync: first inner page title → gallery card name
+  if(pg.type !== "cover"){
+    const titleEl = block.querySelector(".i-title");
+    if(titleEl){
+      const syncName = ()=>{
+        const post = curPost(); if(!post) return;
+        const firstInner = post.pages.find(x=>x.type!=="cover");
+        if(firstInner && firstInner.id === pg.id){
+          const text = (titleEl.textContent||"").replace(/\n/g," ").trim();
+          post.name = text || "未命名帖子";
+          save();
+        }
+      };
+      titleEl.addEventListener("input", syncName);
+      titleEl.addEventListener("blur", syncName);
+    }
+  }
 }
 
 /* image picking */
@@ -406,9 +480,27 @@ const fileInput = document.getElementById("fileInput");
 function pickImage(id){ pickTarget = id; fileInput.value=""; fileInput.click(); }
 fileInput.addEventListener("change", ()=>{
   const f = fileInput.files[0];
-  if(f && pickTarget) readImage(f, dataURL=> setImg(pickTarget, dataURL));
+  if(f && pickTarget) handleImageFile(pickTarget, f);
 });
 function readImage(file, cb){ const r=new FileReader(); r.onload=()=>cb(r.result); r.readAsDataURL(file); }
+async function uploadImageFile(file){
+  const ext = (file.type.split('/')[1]||'jpg').replace('jpeg','jpg');
+  const path = `${uid()}.${ext}`;
+  const { data, error } = await supa.storage.from('post-images').upload(path, file, { upsert:false });
+  if(error) throw error;
+  const { data:{ publicUrl } } = supa.storage.from('post-images').getPublicUrl(data.path);
+  return publicUrl;
+}
+async function handleImageFile(id, file){
+  toast('图片上传中…', true);
+  try{
+    const url = await uploadImageFile(file);
+    setImg(id, url);
+  }catch(e){
+    console.error('image upload error', e);
+    toast('图片上传失败，请重试');
+  }
+}
 
 function ensureDims(pg, cb){
   if(pg.iw && pg.ih){
@@ -449,7 +541,7 @@ function wireSlot(block, pg){
   slot.addEventListener("drop", e=>{
     e.preventDefault(); slot.classList.remove("drag");
     const f=[...(e.dataTransfer.files||[])].find(f=>f.type.startsWith("image/"));
-    if(f) readImage(f, du=> setImg(pg.id, du));
+    if(f) handleImageFile(pg.id, f);
   });
 
   if(!pg.img){ slot.addEventListener("click", ()=> pickImage(pg.id)); return; }
@@ -682,8 +774,13 @@ document.addEventListener("paste", e=>{
   const blk = ae && ae.closest ? ae.closest(".pageblock") : null;
   const id = activeSlot || (blk ? blk.dataset.id : null);
   if(!id){ toast("把鼠标移到要替换的图片位上，再粘贴"); return; }
-  readImage(file, du=> setImg(id, du));
+  handleImageFile(id, file);
 });
 
 /* boot */
-renderGallery();
+async function init(){
+  renderGallery();           // 先显示本地数据（快）
+  const loaded = await cloudLoad();
+  if(loaded) renderGallery(); // 云端数据加载完再刷新
+}
+init();

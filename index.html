@@ -161,14 +161,14 @@
   .frame{position:absolute;inset:0;border:40px solid var(--accent);pointer-events:none;z-index:6;}
 
   .imgslot{position:absolute;background-size:cover;background-position:center;background-repeat:no-repeat;overflow:hidden;cursor:pointer;background-color:#dfe2d8;}
-  .imgslot .badge{position:absolute;top:24px;left:24px;display:flex;align-items:center;gap:10px;background:rgba(15,16,12,.78);color:#fff;font-size:24px;font-weight:600;padding:14px 20px;border-radius:999px;opacity:0;transition:.16s;backdrop-filter:blur(2px);font-family:var(--font-cn);}
+  .imgslot .badge{position:absolute;top:24px;left:24px;display:flex;align-items:center;gap:10px;background:rgba(15,16,12,.78);color:#fff;font-size:24px;font-weight:600;padding:14px 20px;border-radius:999px;opacity:0;transition:.16s;backdrop-filter:blur(2px);font-family:var(--font-cn);transform:scale(calc(0.5/var(--s)));transform-origin:top left;}
   .imgslot .badge svg{width:26px;height:26px;}
   .stage:hover .imgslot .badge{opacity:1;}
   .imgslot.drag{outline:8px dashed var(--lime);outline-offset:-8px;}
   .imgslot.has-img{cursor:grab;}
   .imgslot.has-img.grabbing{cursor:grabbing;}
   /* crop toolbar */
-  .cropbar{position:absolute;top:24px;right:24px;z-index:5;display:flex;gap:10px;align-items:center;background:rgba(15,16,12,.80);border-radius:999px;padding:10px 12px;opacity:0;transition:.16s;backdrop-filter:blur(3px);}
+  .cropbar{position:absolute;top:24px;right:24px;z-index:5;display:flex;gap:10px;align-items:center;background:rgba(15,16,12,.80);border-radius:999px;padding:10px 12px;opacity:0;transition:.16s;backdrop-filter:blur(3px);transform:scale(calc(0.5/var(--s)));transform-origin:top right;}
   .stage:hover .cropbar{opacity:1;}
   .cropbar button{appearance:none;border:none;background:rgba(255,255,255,.12);color:#fff;width:46px;height:46px;border-radius:50%;display:flex;align-items:center;justify-content:center;cursor:pointer;transition:.13s;}
   .cropbar button:hover{background:var(--lime);color:#10110d;}
@@ -274,12 +274,9 @@
           所有帖子
         </button>
       </div>
-      <input class="pname" id="postName" placeholder="帖子名称" />
-
-      <div class="group-label">文案（用于发布时复制）</div>
       <div class="field">
-        <div class="lbl">标题 <span class="cnt" id="titleCnt">0 / 10</span></div>
-        <input id="capTitle" maxlength="10" placeholder="一句话标题（≤10 字）" />
+        <div class="lbl">标题 <span class="cnt" id="titleCnt">0 / 20</span></div>
+        <input id="capTitle" maxlength="20" placeholder="一句话标题（≤20 字）" />
       </div>
       <div class="field">
         <div class="lbl">正文文案 <span class="cnt" id="bodyCnt">0 / 1000</span></div>
@@ -400,6 +397,7 @@
   })();
   </script>
 
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="app.js"></script>
 </body>
 </html>
